@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Fail if CI or the dev shell would have to compile anything from nixpkgs.
+# Checks the direct inputs of the dev shell and the package against cache.nixos.org.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+fail=0
+for system in x86_64-linux aarch64-darwin; do
+  paths=$(nix eval --raw --impure --expr "
+    let
+      flake = builtins.getFlake (toString ./.);
+      pkgs = flake.inputs.nixpkgs.legacyPackages.$system;
+      py = pkgs.python3Packages;
+      wanted = [ pkgs.python3 pkgs.ruff pkgs.gitleaks pkgs.git pkgs.openssh py.pytest py.setuptools py.build ]
+        ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.nut pkgs.smokeping pkgs.prometheus pkgs.prometheus-snmp-exporter pkgs.grafana pkgs.nginx pkgs.fping pkgs.iw pkgs.qemu_test pkgs.linux ];
+    in pkgs.lib.concatMapStringsSep \"\n\" (p: if p ? outPath then \"\${p.outPath} \${p.name or \"?\"}\" else \"\") wanted" 2>/dev/null)
+  while read -r path name; do
+    [ -n "$path" ] || continue
+    hash=$(basename "$path" | cut -c1-32)
+    if curl -fsS -o /dev/null --retry 3 "https://cache.nixos.org/$hash.narinfo" 2>/dev/null; then
+      echo "ok    $system $name"
+    else
+      echo "MISS  $system $name"
+      fail=1
+    fi
+  done <<< "$paths"
+done
+exit $fail

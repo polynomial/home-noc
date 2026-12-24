@@ -1,0 +1,15 @@
+# Your real network. Keep it out of any repository you might share.
+/inventory.toml
+/network.svg
+*.pass
+*.pem
+*.key
+
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+/result*
+/dist/
+*.egg-info/
+/build/
+/mac/build/

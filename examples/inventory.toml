@@ -1,0 +1,159 @@
+# One file describes the network. The CLI, the services and the NixOS modules all read it.
+# Everything here is made up. Copy it to inventory.toml (which git ignores) and edit.
+
+[site]
+name = "Example House"
+timezone = "Europe/London"
+
+[router]                       # MikroTik, RouterOS 7.13 or later
+name = "gateway"
+host = "10.20.0.1"
+mac = "00:00:5e:00:53:01"
+user = "noc"
+ssh_key = "~/.ssh/home-noc"
+
+[[switch]]                     # TP-Link JetStream (tested with SG2008)
+name = "core-switch"
+host = "10.20.0.2"
+mac = "00:00:5e:00:53:02"
+user = "admin"
+password_env = "NOC_SWITCH_PASSWORD"      # or password_file = "~/.config/home-noc/switch.pass"
+
+[[switch]]
+name = "loft-switch"
+host = "10.20.0.3"
+mac = "00:00:5e:00:53:03"
+user = "admin"
+password_env = "NOC_SWITCH_PASSWORD"
+
+[unifi]                        # UniFi OS console, for controller backups
+name = "wifi-controller"
+host = "10.20.0.4"
+mac = "00:00:5e:00:53:04"
+user = "root"
+ssh_key = "~/.ssh/home-noc"
+
+[monitor]                      # the always-on NixOS box (a Raspberry Pi 4 here)
+name = "mon"
+host = "10.20.0.10"
+mac = "00:00:5e:00:53:10"
+user = "root"
+ssh_key = "~/.ssh/home-noc"
+backup_files = ["/etc/nixos/configuration.nix"]
+urls = ["http://mon.local/"]   # `noc check` expects these to answer
+
+[backup]
+dir = "~/home-noc-backups"     # becomes its own git repository; keep it private
+redact = true
+push = false                   # git push after each commit, once you have set a remote
+
+# Targets outside the house: tells "the Wi-Fi is bad" from "the internet is down".
+[[internet]]
+name = "Cloudflare"
+host = "1.1.1.1"
+
+[[internet]]
+name = "Web"
+url = "https://example.com/"
+
+# Anything else worth naming. group sets the heading on the dashboard and in SmokePing.
+# monitor = false leaves out things that are switched off at the wall.
+[[device]]
+name = "nas"
+host = "10.20.0.20"
+mac = "00:00:5e:00:53:20"
+group = "Servers"
+
+[[device]]
+name = "workstation"
+host = "10.20.0.31"
+mac = "00:00:5e:00:53:31"
+group = "Computers"
+
+[[device]]
+name = "laptop"
+host = "10.20.0.32"
+mac = "00:00:5e:00:53:32"
+group = "Computers"
+
+[[device]]
+name = "printer"
+host = "10.20.0.40"
+mac = "00:00:5e:00:53:40"
+group = "Computers"
+
+[[device]]
+name = "tv"
+host = "10.20.30.50"
+mac = "00:00:5e:00:53:50"
+group = "Media"
+
+[[device]]
+name = "speaker"
+host = "10.20.30.51"
+mac = "00:00:5e:00:53:51"
+group = "Media"
+
+[[device]]
+name = "ap-ground"
+host = "10.20.0.60"
+mac = "00:00:5e:00:53:60"
+group = "Wi-Fi"
+
+[[device]]
+name = "ap-loft"
+host = "10.20.0.61"
+mac = "00:00:5e:00:53:61"
+group = "Wi-Fi"
+
+[[device]]
+name = "thermostat"
+host = "10.20.30.70"
+mac = "00:00:5e:00:53:70"
+group = "IoT"
+
+[[device]]
+name = "doorbell"
+host = "10.20.30.71"
+mac = "00:00:5e:00:53:71"
+group = "IoT"
+
+[[device]]
+name = "projector"
+host = "10.20.30.72"
+mac = "00:00:5e:00:53:72"
+group = "Media"
+monitor = false
+
+# Optional: LIFX bulbs that follow the sun. `noc lights discover` prints the entries.
+[lights]
+latitude = 51.5                # to the nearest degree is plenty
+longitude = 0.0
+wake = "07:15"                 # the day starts at the earlier of this and sunrise
+lights_out = "21:45"           # and ends at the later of this and sunset
+red_from = "06:45"             # dim red before the day starts; leave out for none
+red_minutes = 45               # dim red after lights-out, then off
+presence = false               # true: only while a computer says somebody is there (see docs/lights.md)
+
+[[light]]
+name = "study-1"
+host = "10.20.30.81"
+mac = "00:00:5e:00:53:81"
+
+[[light]]
+name = "study-2"
+host = "10.20.30.82"
+mac = "00:00:5e:00:53:82"
+kelvin = 2700                  # this bulb's colour at full day; 5500 if left out
+
+[[light]]
+name = "study-3"
+host = "10.20.30.83"
+mac = "00:00:5e:00:53:83"
+kelvin = 3500
+
+[[light]]
+name = "study-4"
+host = "10.20.30.84"
+mac = "00:00:5e:00:53:84"
+kelvin = 2200

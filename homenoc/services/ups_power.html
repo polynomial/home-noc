@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UPS power</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4;
+  --surface-1: #ffffff;
+  --border: #e3e3df;
+  --grid: #ececea;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --series-1: #257de0;
+  --band-1: rgba(37,125,224,.16);
+  --ref: #9a9a9a;
+  --good: #0aac23;
+  --good-text: #006c10;
+  --warning: #fbb315;
+  --serious: #f18a59;
+  --critical: #dc3c3d;
+  --critical-tint: rgba(220,60,61,.16);
+  --warning-tint: rgba(251,179,21,.22);
+  --nodata-tint: rgba(120,120,120,.14);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111111;
+    --surface-1: #191919;
+    --border: #2c2c2c;
+    --grid: #262626;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --series-1: #338ced;
+    --band-1: rgba(51,140,237,.22);
+    --ref: #6f6f6f;
+    --good-text: #3fd157;
+    --critical-tint: rgba(220,60,61,.28);
+    --warning-tint: rgba(251,179,21,.22);
+    --nodata-tint: rgba(160,160,160,.14);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111111; --surface-1: #191919; --border: #2c2c2c; --grid: #262626;
+  --text-primary: #efefef; --text-secondary: #9c9c9c; --series-1: #338ced;
+  --band-1: rgba(51,140,237,.22); --ref: #6f6f6f; --good-text: #3fd157;
+  --critical-tint: rgba(220,60,61,.28); --nodata-tint: rgba(160,160,160,.14);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text-primary);
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 1040px; margin: 0 auto; padding: 20px 16px 48px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 14px; }
+h1 { font-size: 22px; margin: 0; }
+h1 a { color: var(--text-secondary); text-decoration: none; }
+h1 a:hover { text-decoration: underline; }
+h2 { font-size: 16px; margin: 0 0 10px; }
+.muted { color: var(--text-secondary); }
+.small { font-size: 13px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+.banner { display: flex; gap: 14px; align-items: center; border-left: 6px solid var(--good); }
+.banner .icon { width: 34px; height: 34px; flex: none; }
+.banner > div { min-width: 0; overflow-wrap: anywhere; }
+.banner .title { font-size: 20px; font-weight: 650; }
+.banner.good { border-left-color: var(--good); }
+.banner.warning { border-left-color: var(--warning); }
+.banner.serious { border-left-color: var(--serious); }
+.banner.critical { border-left-color: var(--critical); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.tile .k { font-size: 13px; color: var(--text-secondary); }
+.tile .v { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tile .v small { font-size: 14px; font-weight: 500; color: var(--text-secondary); margin-left: 3px; }
+.tile .s { font-size: 13px; color: var(--text-secondary); }
+.meter { height: 6px; border-radius: 3px; background: var(--grid); margin-top: 6px; overflow: hidden; }
+.meter > div { height: 100%; border-radius: 3px; background: var(--series-1); }
+.summary { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-bottom: 10px; }
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 8px; border-top: 1px solid var(--border); vertical-align: top; }
+th { font-size: 12px; font-weight: 600; color: var(--text-secondary); border-top: none; }
+.tag { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.ranges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.ranges button {
+  font: inherit; font-size: 13px; padding: 4px 11px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+}
+.ranges button[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
+.chart { position: relative; margin-top: 14px; }
+.chart h3 { font-size: 14px; margin: 0 0 2px; font-weight: 600; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart text { fill: var(--text-secondary); font-size: 11px; }
+.tip {
+  position: absolute; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; font-size: 12px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.14); white-space: nowrap; display: none; z-index: 2;
+}
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
+details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
+.scroll { max-height: 360px; overflow: auto; margin-top: 8px; }
+.empty { color: var(--text-secondary); padding: 6px 0; }
+@media (max-width: 560px) {
+  .hide-sm { display: none; }
+  .tile .v { font-size: 22px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><a href="../">home-noc</a> / Power</h1>
+    <span class="muted small" id="device">loading…</span>
+    <span class="muted small" id="updated"></span>
+  </header>
+
+  <section class="card banner good" id="banner" aria-live="polite">
+    <svg class="icon" id="banner-icon" viewBox="0 0 24 24" aria-hidden="true"></svg>
+    <div>
+      <div class="title" id="banner-title">Loading…</div>
+      <div class="muted" id="banner-sub"></div>
+    </div>
+  </section>
+
+  <section class="tiles" id="tiles"></section>
+
+  <section class="card">
+    <h2>Recent power events</h2>
+    <div class="summary small" id="summary"></div>
+    <div id="events"></div>
+  </section>
+
+  <section class="card">
+    <h2>History</h2>
+    <div class="ranges" role="group" aria-label="Time range" id="ranges"></div>
+    <div class="chart" id="c-vin"><h3>Input voltage from the wall (V)</h3><svg></svg><div class="tip"></div></div>
+    <div class="chart" id="c-load"><h3>Load (W)</h3><svg></svg><div class="tip"></div></div>
+    <div class="chart" id="c-charge"><h3>Battery charge (%)</h3><svg></svg><div class="tip"></div></div>
+    <div class="legend" id="legend"></div>
+    <details style="margin-top:12px">
+      <summary>Show data table</summary>
+      <div class="scroll"><table id="datatable"></table></div>
+    </details>
+  </section>
+
+  <p class="muted small" id="footnote"></p>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const RANGES = [["6 h", 6], ["24 h", 24], ["3 d", 72], ["7 d", 168], ["30 d", 720]];
+let hours = 24;
+try { hours = +localStorage.getItem("ups-hours") || 24; } catch (e) {}
+let status = null, hist = null, events = null;
+
+const KIND = {
+  battery:  { label: "On battery", sev: "critical", icon: "bolt" },
+  lowbatt:  { label: "Low battery", sev: "critical", icon: "alert" },
+  overload: { label: "Overload", sev: "critical", icon: "alert" },
+  fsd:      { label: "Forced shutdown", sev: "critical", icon: "alert" },
+  off:      { label: "UPS output off", sev: "critical", icon: "alert" },
+  boost:    { label: "AVR boost (low voltage)", sev: "warning", icon: "up" },
+  trim:     { label: "AVR trim (high voltage)", sev: "warning", icon: "down" },
+  replace:  { label: "Replace battery", sev: "serious", icon: "alert" },
+  bypass:   { label: "Bypass", sev: "serious", icon: "alert" },
+  comm:     { label: "Lost contact with UPS", sev: "serious", icon: "plug" },
+  nodata:   { label: "No data (monitor or logger down)", sev: "serious", icon: "plug" },
+  logger:   { label: "Logging started", sev: "neutral", icon: "check" },
+};
+const ICONS = {
+  check: '<circle cx="12" cy="12" r="10" fill="var(--good)"/><path d="M7 12.5l3.2 3.2L17 9" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  bolt:  '<circle cx="12" cy="12" r="10" fill="var(--critical)"/><path d="M13 5l-6 8h4.5l-1 6 6-8H12z" fill="#fff"/>',
+  alert: '<circle cx="12" cy="12" r="10" fill="var(--critical)"/><path d="M12 6.5v7" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="17" r="1.4" fill="#fff"/>',
+  up:    '<circle cx="12" cy="12" r="10" fill="var(--warning)"/><path d="M12 17V8M8 11.5L12 7.5l4 4" stroke="#191919" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  down:  '<circle cx="12" cy="12" r="10" fill="var(--warning)"/><path d="M12 7v9M8 12.5l4 4 4-4" stroke="#191919" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  plug:  '<circle cx="12" cy="12" r="10" fill="var(--serious)"/><path d="M9 7v3M15 7v3M7.5 10h9v2a4.5 4.5 0 01-9 0zM12 16.5V19" stroke="#191919" stroke-width="1.8" fill="none" stroke-linecap="round"/>',
+};
+const SEVCOLOR = { good: "var(--good)", warning: "var(--warning)", serious: "var(--serious)", critical: "var(--critical)", neutral: "var(--ref)" };
+
+function n(v) { const x = parseFloat(v); return Number.isFinite(x) ? x : null; }
+function fmtDur(s) {
+  if (s == null) return "";
+  if (s < 1.5) return "~1 s";
+  if (s < 90) return Math.round(s) + " s";
+  if (s < 5400) { const m = Math.floor(s / 60), r = Math.round(s % 60); return m + " min" + (r ? " " + r + " s" : ""); }
+  if (s < 172800) { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h + " h" + (m ? " " + m + " min" : ""); }
+  return Math.round(s / 86400) + " days";
+}
+function fmtTime(t, withDate) {
+  const d = new Date(t * 1000), now = new Date();
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: withDate === "sec" ? "2-digit" : undefined });
+  const sameDay = d.toDateString() === now.toDateString();
+  const yest = new Date(now - 86400000).toDateString() === d.toDateString();
+  if (sameDay) return "today " + time;
+  if (yest) return "yesterday " + time;
+  if (now - d < 6 * 86400000) return d.toLocaleDateString([], { weekday: "short" }) + " " + time;
+  return d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + time;
+}
+function ago(t) { return fmtDur(Date.now() / 1000 - t) + " ago"; }
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+async function getJSON(path) {
+  const r = await fetch(path, { cache: "no-store" });
+  if (!r.ok) throw new Error(path + " → HTTP " + r.status);
+  return r.json();
+}
+
+// ---------------------------------------------------------------- status
+function renderStatus() {
+  const s = status, v = s.vars || {}, flags = new Set(s.flags || []);
+  $("device").textContent = [v["device.mfr"], v["device.model"]].filter(Boolean).join(" ") || s.ups;
+  const fresh = s.last_ok ? s.now - s.last_ok : null;
+  $("updated").textContent = s.last_ok ? "updated " + (fresh < 3 ? "just now" : ago(s.last_ok)) : "";
+
+  let sev = "good", icon = "check", title = "On utility power", sub = "";
+  const runtime = n(v["battery.runtime"]), charge = n(v["battery.charge"]);
+  if (!s.comm_ok || !s.last_ok) {
+    sev = "serious"; icon = "plug"; title = "No data from the UPS";
+    sub = (s.comm_err ? s.comm_err + " · " : "") + (s.last_ok ? "last reading " + ago(s.last_ok) : "waiting for the first reading");
+  } else if (flags.has("OB")) {
+    sev = "critical"; icon = "bolt"; title = "On battery" + (flags.has("LB") ? " — LOW BATTERY" : "");
+    const st = s.open && s.open.battery;
+    sub = (st ? "for " + fmtDur(s.now - st) + " (since " + fmtTime(st, "sec") + ") · " : "") +
+          (charge != null ? charge + "% charge · " : "") + (runtime != null ? "about " + fmtDur(runtime) + " left at this load" : "");
+  } else {
+    if (flags.has("BOOST")) { sev = "warning"; icon = "up"; title = "On utility power — boosting low voltage"; }
+    else if (flags.has("TRIM")) { sev = "warning"; icon = "down"; title = "On utility power — trimming high voltage"; }
+    const lb = s.last_battery;
+    if (lb && lb.end) sub = "Last on battery " + fmtTime(lb.start) + " for " + fmtDur(lb.dur) + " (" + ago(lb.end) + ")";
+    else sub = "No switch to battery since logging started " + fmtTime(s.first_sample || s.logger_started);
+    if (flags.has("RB")) { sev = "serious"; icon = "alert"; sub = "The UPS says to replace the battery · " + sub; }
+  }
+  const b = $("banner");
+  b.className = "card banner " + sev;
+  $("banner-icon").innerHTML = ICONS[icon];
+  $("banner-title").textContent = title;
+  $("banner-sub").textContent = sub;
+
+  const load = n(v["ups.load"]), watts = n(v["ups.realpower"]), wnom = n(v["ups.realpower.nominal"]);
+  const vin = n(v["input.voltage"]), vout = n(v["output.voltage"]), lo = n(v["input.transfer.low"]), hi = n(v["input.transfer.high"]);
+  const bv = n(v["battery.voltage"]), bvn = n(v["battery.voltage.nominal"]);
+  const tiles = [
+    ["Load", watts != null ? watts + "<small>W</small>" : "—", (load != null ? load + "% of " : "") + (wnom ? wnom + " W" : ""), load],
+    ["Runtime on battery", runtime != null ? Math.round(runtime / 60) + "<small>min</small>" : "—", "at the current load", null],
+    ["Battery", charge != null ? charge + "<small>%</small>" : "—", (bv != null ? bv + " V" : "") + (bvn ? " (nominal " + bvn + " V)" : "") + (flags.has("CHRG") ? " · charging" : ""), charge],
+    ["Input voltage", vin != null ? vin + "<small>V</small>" : "—", lo && hi ? "switches to battery below " + lo + " or above " + hi + " V" : "", null],
+    ["Output voltage", vout != null ? vout + "<small>V</small>" : "—", "to the plugged-in gear", null],
+  ];
+  $("tiles").innerHTML = tiles.map(([k, val, sub2, pct]) =>
+    `<div class="tile"><div class="k">${k}</div><div class="v">${val}</div><div class="s">${esc(sub2)}</div>` +
+    (pct != null ? `<div class="meter" aria-hidden="true"><div style="width:${Math.max(0, Math.min(100, pct))}%"></div></div>` : "") + `</div>`).join("");
+}
+
+// ---------------------------------------------------------------- events
+function detail(e) {
+  const p = [];
+  if (e.note && e.kind !== "logger") p.push(e.note);
+  if (e.kind === "battery") {
+    if (e.vin_min != null) p.push("input down to " + e.vin_min + " V");
+    if (e.charge != null && e.charge_min != null) p.push("battery " + e.charge + "% → " + e.charge_min + "%");
+    if (e.watts_max != null) p.push("peak load " + e.watts_max + " W");
+  } else if (e.kind === "boost") {
+    if (e.vin_min != null) p.push("input down to " + e.vin_min + " V");
+  } else if (e.kind === "trim") {
+    if (e.vin_max != null) p.push("input up to " + e.vin_max + " V");
+  } else if (e.kind === "comm" && e.error) p.push(e.error);
+  else if (e.kind === "nodata" && e.boot) p.push("monitor booted " + fmtTime(e.boot));
+  if (e.approx) p.push("end time approximate (logger restarted)");
+  return p.join(" · ");
+}
+function renderEvents() {
+  const now = events.now;
+  const eps = events.episodes.filter((e) => e.kind !== "logger");
+  const batt = (secs) => eps.filter((e) => e.kind === "battery" && e.start >= now - secs);
+  const sum = (arr) => arr.reduce((a, e) => a + (e.dur != null ? e.dur : now - e.start), 0);
+  const d1 = batt(86400), d7 = batt(7 * 86400), avr = eps.filter((e) => (e.kind === "boost" || e.kind === "trim") && e.start >= now - 86400);
+  $("summary").innerHTML =
+    `<span><b>${d1.length}</b> switch${d1.length === 1 ? "" : "es"} to battery in 24 h${d1.length ? " (" + fmtDur(sum(d1)) + " total)" : ""}</span>` +
+    `<span><b>${d7.length}</b> in 7 days${d7.length ? " (" + fmtDur(sum(d7)) + " total)" : ""}</span>` +
+    `<span><b>${avr.length}</b> voltage correction${avr.length === 1 ? "" : "s"} (AVR) in 24 h</span>`;
+  const rows = events.episodes.slice(0, 200);
+  if (!rows.length) { $("events").innerHTML = '<div class="empty">Nothing yet.</div>'; return; }
+  $("events").innerHTML = "<div class='tablewrap'><table><thead><tr><th>When</th><th>What</th><th>How long</th><th class='hide-sm'>Details</th></tr></thead><tbody>" +
+    rows.map((e) => {
+      const k = KIND[e.kind] || { label: e.kind, sev: "neutral" };
+      const dur = e.kind === "logger" ? "" : e.end == null ? "<b>ongoing</b> · " + fmtDur(now - e.start) : fmtDur(e.dur);
+      return `<tr><td>${fmtTime(e.start, "sec")}</td><td><span class="tag"><span class="dot" style="background:${SEVCOLOR[k.sev]}"></span>${esc(k.label)}</span></td>` +
+             `<td>${dur}</td><td class="hide-sm muted">${esc(detail(e))}</td></tr>`;
+    }).join("") + "</tbody></table></div>";
+}
+
+// ---------------------------------------------------------------- charts
+function niceTicks(lo, hi, count) {
+  const span = hi - lo || 1, raw = span / count, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => span / s <= count) || mag * 10;
+  const out = []; for (let x = Math.ceil(lo / step) * step; x <= hi + 1e-9; x += step) out.push(+x.toFixed(6));
+  return out;
+}
+function timeTicks(t0, t1, width) {
+  const span = t1 - t0, want = Math.max(2, Math.floor(width / 90));
+  const steps = [900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800];
+  const step = steps.find((s) => span / s <= want) || 604800;
+  const off = new Date().getTimezoneOffset() * 60, out = [];
+  for (let t = Math.ceil((t0 - off) / step) * step + off; t <= t1; t += step) out.push(t);
+  return { ticks: out, step };
+}
+function tickLabel(t, step) {
+  const d = new Date(t * 1000);
+  if (step >= 86400) return d.toLocaleDateString([], { month: "short", day: "numeric" });
+  if (d.getHours() === 0 && d.getMinutes() === 0) return d.toLocaleDateString([], { weekday: "short" });
+  return d.toLocaleTimeString([], { hour: "numeric", minute: d.getMinutes() ? "2-digit" : undefined });
+}
+
+function drawChart(id, cfg) {
+  const box = $(id), svg = box.querySelector("svg"), tip = box.querySelector(".tip");
+  const W = box.clientWidth || 600, H = cfg.height || 150, m = { l: 40, r: 10, t: 8, b: 22 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+  const rows = hist.rows, step = hist.step, t0 = hist.from, t1 = hist.now;
+  const x = (t) => m.l + ((t - t0) / (t1 - t0)) * iw;
+  let lo = Infinity, hi = -Infinity;
+  rows.forEach((r) => cfg.range(r).forEach((y) => { if (y != null) { lo = Math.min(lo, y); hi = Math.max(hi, y); } }));
+  (cfg.refs || []).forEach((rf) => { if (rf.always && rf.y != null) { lo = Math.min(lo, rf.y); hi = Math.max(hi, rf.y); } });
+  if (!isFinite(lo)) { lo = cfg.empty[0]; hi = cfg.empty[1]; }
+  if (cfg.floor != null) lo = Math.min(lo, cfg.floor);
+  if (cfg.ceil != null) hi = Math.max(hi, cfg.ceil);
+  const pad = (hi - lo) * 0.08 || cfg.minPad || 1; lo -= pad; hi += pad;
+  if (cfg.clampLo != null) lo = Math.max(lo, cfg.clampLo);
+  if (cfg.clampHi != null) hi = Math.min(hi, cfg.clampHi);
+  const y = (v) => m.t + ih - ((v - lo) / (hi - lo)) * ih;
+  let s = "";
+  // shaded episodes behind everything
+  for (const e of events ? events.episodes : []) {
+    const fill = e.kind === "battery" ? "var(--critical-tint)" : (e.kind === "boost" || e.kind === "trim") ? "var(--warning-tint)" : e.kind === "nodata" || e.kind === "comm" ? "var(--nodata-tint)" : null;
+    if (!fill) continue;
+    const a = Math.max(t0, e.start), b = Math.min(t1, e.end == null ? t1 : e.end);
+    if (b < t0 || a > t1) continue;
+    const xa = x(a), w = Math.max(2, x(b) - xa);
+    s += `<rect x="${xa}" y="${m.t}" width="${w}" height="${ih}" fill="${fill}"/>`;
+    if (e.kind === "battery") s += `<rect x="${xa}" y="${m.t}" width="${w}" height="3" fill="var(--critical)"/>`;
+  }
+  niceTicks(lo, hi, 4).forEach((v) => {
+    s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/>`;
+    s += `<text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  });
+  const tt = timeTicks(t0, t1, iw);
+  tt.ticks.forEach((t) => { s += `<text x="${x(t)}" y="${H - 6}" text-anchor="middle">${tickLabel(t, tt.step)}</text>`; });
+  (cfg.refs || []).forEach((rf) => {
+    if (rf.y == null || rf.y < lo || rf.y > hi) return;
+    s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${y(rf.y)}" y2="${y(rf.y)}" stroke="var(--ref)" stroke-dasharray="4 4"/>`;
+    s += `<text x="${m.l + iw - 2}" y="${y(rf.y) - 4}" text-anchor="end">${esc(rf.label)}</text>`;
+  });
+  // split into runs where samples are contiguous
+  const runs = []; let cur = [];
+  rows.forEach((r, i) => {
+    if (i && r[0] - rows[i - 1][0] > step * 1.6) { runs.push(cur); cur = []; }
+    if (cfg.mid(r) != null) cur.push(r);
+  });
+  runs.push(cur);
+  for (const run of runs) {
+    if (!run.length) continue;
+    if (run.length === 1) {  // a lone interval has no line to draw: show it as a dot
+      const r = run[0];
+      if (cfg.band) s += `<line x1="${x(r[0])}" x2="${x(r[0])}" y1="${y(cfg.band(r)[0])}" y2="${y(cfg.band(r)[1])}" stroke="var(--band-1)" stroke-width="6" stroke-linecap="round"/>`;
+      s += `<circle cx="${x(r[0])}" cy="${y(cfg.mid(r))}" r="3" fill="var(--series-1)"/>`;
+      continue;
+    }
+    if (cfg.band) {
+      const top = run.map((r) => `${x(r[0])},${y(cfg.band(r)[1])}`), bot = run.slice().reverse().map((r) => `${x(r[0])},${y(cfg.band(r)[0])}`);
+      s += `<polygon points="${top.concat(bot).join(" ")}" fill="var(--band-1)"/>`;
+    }
+    s += `<polyline points="${run.map((r) => x(r[0]) + "," + y(cfg.mid(r))).join(" ")}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round"/>`;
+  }
+  s += `<line class="xh" x1="0" x2="0" y1="${m.t}" y2="${m.t + ih}" stroke="var(--text-secondary)" stroke-width="1" style="display:none"/>`;
+  s += `<circle class="xp" r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2" style="display:none"/>`;
+  s += `<rect x="${m.l}" y="0" width="${iw}" height="${H}" fill="transparent" class="hit"/>`;
+  svg.innerHTML = s;
+  const xh = svg.querySelector(".xh"), xp = svg.querySelector(".xp"), hit = svg.querySelector(".hit");
+  const hide = () => { xh.style.display = xp.style.display = tip.style.display = "none"; };
+  hit.addEventListener("pointerleave", hide);
+  hit.addEventListener("pointermove", (ev) => {
+    if (!rows.length) return;
+    const rect = svg.getBoundingClientRect(), px = ((ev.clientX - rect.left) / rect.width) * W;
+    const t = t0 + ((px - m.l) / iw) * (t1 - t0);
+    let best = null, bd = Infinity;
+    for (const r of rows) { const d = Math.abs(r[0] + step / 2 - t); if (d < bd) { bd = d; best = r; } }
+    if (!best || bd > step * 2 || cfg.mid(best) == null) return hide();
+    const bx = x(best[0]);
+    xh.setAttribute("x1", bx); xh.setAttribute("x2", bx); xh.style.display = "";
+    xp.setAttribute("cx", bx); xp.setAttribute("cy", y(cfg.mid(best))); xp.style.display = "";
+    const when = step > 60 ? fmtTime(best[0]) + " – " + new Date((best[0] + step) * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : fmtTime(best[0]);
+    const st = best[10] || "";
+    const flags = [st.includes("OB") ? "on battery" : "", st.includes("BOOST") ? "AVR boost" : "", st.includes("TRIM") ? "AVR trim" : ""].filter(Boolean).join(", ");
+    tip.innerHTML = `<div class="muted">${esc(when)}</div><div><b>${cfg.tip(best)}</b></div>` + (flags ? `<div>${esc(flags)}</div>` : "");
+    tip.style.display = "block";
+    const left = (bx / W) * rect.width;
+    tip.style.left = Math.min(Math.max(0, left + 12), rect.width - tip.offsetWidth) + "px";
+    tip.style.top = "26px";
+  });
+}
+
+function renderCharts() {
+  if (!hist) return;
+  const v = (status && status.vars) || {};
+  const lo = n(v["input.transfer.low"]), hi = n(v["input.transfer.high"]), nom = n(v["input.voltage.nominal"]);
+  drawChart("c-vin", {
+    height: 170, empty: [110, 125], minPad: 2,
+    range: (r) => [r[1], r[3]], band: (r) => [r[1], r[3]], mid: (r) => r[2],
+    refs: [{ y: lo, label: "battery below " + lo + " V" }, { y: nom, label: nom + " V nominal", always: true }],
+    tip: (r) => r[2] + " V avg · " + r[1] + "–" + r[3] + " V",
+  });
+  drawChart("c-load", {
+    empty: [0, 200], floor: 0, clampLo: 0,
+    range: (r) => [r[6], r[7]], mid: (r) => r[6],
+    tip: (r) => r[6] + " W avg · peak " + r[7] + " W (" + r[5] + "%)",
+  });
+  drawChart("c-charge", {
+    height: 120, empty: [0, 100], ceil: 100, clampHi: 100.5, clampLo: 0, minPad: 2,
+    range: (r) => [r[8]], mid: (r) => r[8],
+    tip: (r) => r[8] + "% · " + (r[9] != null ? Math.round(r[9] / 60) + " min runtime" : ""),
+  });
+  $("legend").innerHTML =
+    '<span><span class="sw" style="background:var(--series-1);height:3px"></span>average</span>' +
+    '<span><span class="sw" style="background:var(--band-1)"></span>low–high in each interval (voltage)</span>' +
+    '<span><span class="sw" style="background:var(--critical-tint);border-top:3px solid var(--critical)"></span>on battery</span>' +
+    '<span><span class="sw" style="background:var(--warning-tint)"></span>AVR boost / trim</span>' +
+    '<span><span class="sw" style="background:var(--nodata-tint)"></span>no data</span>' +
+    `<span>each point = ${fmtDur(hist.step)}</span>`;
+  const tr = hist.rows.slice().reverse().slice(0, 500);
+  $("datatable").innerHTML = "<thead><tr><th>Interval start</th><th>Input V (min / avg / max)</th><th>Load W (avg / peak)</th><th>Battery %</th><th>Status</th></tr></thead><tbody>" +
+    tr.map((r) => `<tr><td>${fmtTime(r[0])}</td><td>${r[1]} / ${r[2]} / ${r[3]}</td><td>${r[6]} / ${r[7]}</td><td>${r[8] ?? ""}</td><td>${esc(r[10])}</td></tr>`).join("") + "</tbody>";
+}
+
+function renderRanges() {
+  $("ranges").innerHTML = RANGES.map(([l, h]) => `<button type="button" data-h="${h}" aria-pressed="${h === hours}">${l}</button>`).join("");
+  $("ranges").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+    hours = +b.dataset.h; try { localStorage.setItem("ups-hours", hours); } catch (e) {}
+    renderRanges(); loadSlow();
+  }));
+}
+
+function renderFoot() {
+  if (!status) return;
+  const since = status.first_sample || status.logger_started;
+  $("footnote").textContent = "Logging since " + new Date(since * 1000).toLocaleString() +
+    ". The UPS keeps no event log of its own, so nothing before then is known. The monitor checks the UPS every second; a switch to battery shorter than that may not show up." +
+    " If the battery runs low the monitor shuts itself down.";
+}
+
+async function loadFast() {
+  try { status = await getJSON("api/status"); renderStatus(); renderFoot(); }
+  catch (e) { $("banner").className = "card banner serious"; $("banner-icon").innerHTML = ICONS.plug; $("banner-title").textContent = "Can't reach the power logger"; $("banner-sub").textContent = String(e.message || e); }
+}
+async function loadSlow() {
+  try {
+    [events, hist] = await Promise.all([getJSON("api/events?days=" + Math.max(30, Math.ceil(hours / 24))), getJSON("api/history?hours=" + hours)]);
+    renderEvents(); renderCharts();
+  } catch (e) { $("events").innerHTML = '<div class="empty">' + esc(e.message || e) + "</div>"; }
+}
+
+renderRanges();
+loadFast().then(loadSlow);
+setInterval(loadFast, 2000);
+setInterval(loadSlow, 30000);
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(renderCharts, 150); });
+</script>
+</body>
+</html>

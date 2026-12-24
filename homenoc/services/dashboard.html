@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>home-noc</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4; --surface-1: #fff; --border: #e3e3df; --grid: #ececea;
+  --text-primary: #191919; --text-secondary: #666;
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --other: #b9b9b4;
+  --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d; --critical-tint: rgba(220,60,61,.10);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #111; --surface-1: #191919; --border: #2c2c2c; --grid: #262626;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --other: #55554f;
+    --critical-tint: rgba(220,60,61,.20);
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text-primary); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 20px 16px 48px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 14px; }
+h1 { font-size: 22px; margin: 0; } h1 a { color: var(--text-secondary); text-decoration: none; } h1 a:hover { text-decoration: underline; }
+h2 { font-size: 16px; margin: 0 0 10px; }
+.muted { color: var(--text-secondary); } .small { font-size: 13px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+.banner { display: flex; gap: 14px; align-items: center; border-left: 6px solid var(--good); }
+.banner.critical { border-left-color: var(--critical); } .banner.wait { border-left-color: var(--other); }
+.banner .title { font-size: 20px; font-weight: 650; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+nav a { padding: 5px 13px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-1); color: var(--text-primary); text-decoration: none; font-size: 14px; }
+nav a:hover { border-color: var(--series-1); }
+.groups { columns: 310px; column-gap: 16px; margin-bottom: -16px; }
+.groups .card { break-inside: avoid; margin: 0 0 16px; padding: 14px 16px 8px; }
+.host { display: grid; grid-template-columns: 12px 1fr 84px 62px; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--grid); }
+.host:first-of-type { border-top: none; }
+.host .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.host .addr { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.host .ms { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--good); }
+.down .dot { background: var(--critical); border-radius: 2px; } .wait .dot { background: var(--other); }
+.down { background: var(--critical-tint); margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
+.down .ms { font-weight: 650; }
+.host svg { width: 84px; height: 24px; display: block; }
+.backups { display: flex; flex-wrap: wrap; gap: 8px 26px; }
+.backups b { font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1 id="site">home-noc</h1><span class="muted small" id="updated">loading…</span></header>
+  <section class="card banner wait" id="banner" aria-live="polite"><div><div class="title" id="title">Waiting for the first round of pings…</div><div class="muted" id="sub"></div></div></section>
+  <nav id="links" aria-label="Pages"></nav>
+  <section class="groups" id="groups"></section>
+  <section class="card" id="backupcard" style="margin-top:32px" hidden><h2>Configuration backups</h2><div class="backups small" id="backups"></div></section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function dur(s) {
+  if (s < 90) return Math.max(0, Math.round(s)) + " s";
+  if (s < 5400) return Math.round(s / 60) + " min";
+  if (s < 172800) return Math.round(s / 3600) + " h";
+  return Math.round(s / 86400) + " days";
+}
+// One bar per ping, scaled to this host's own worst; a full-height red bar is a lost ping.
+function spark(row) {
+  const n = 60, w = 84 / n, top = Math.max(2, ...row.filter((v) => v != null)), pad = n - row.length;
+  return `<svg viewBox="0 0 84 24" aria-hidden="true">` + row.map((v, i) => {
+    const h = v == null ? 24 : Math.max(1.5, (v / top) * 20);
+    return `<rect x="${((i + pad) * w).toFixed(2)}" y="${(24 - h).toFixed(1)}" width="${(w * .72).toFixed(2)}" height="${h.toFixed(1)}" fill="var(--${v == null ? "critical" : "series-1"})"/>`;
+  }).join("") + "</svg>";
+}
+function render(d) {
+  $("site").textContent = d.site; document.title = d.site + " · home-noc";
+  $("updated").textContent = d.updated ? `pinged ${dur(d.now - d.updated)} ago, every ${d.every} s` : "";
+  const hosts = d.groups ? Object.values(d.groups).flat() : [], down = hosts.filter((h) => h.state === "down");
+  if (d.updated) {
+    $("banner").className = "card banner " + (down.length ? "critical" : "good");
+    $("title").textContent = down.length ? `${down.length} of ${hosts.length} not answering` : `All ${hosts.length} answering`;
+    $("sub").textContent = down.map((h) => `${h.name} for ${dur(d.now - h.down_since)}`).join(" · ");
+  }
+  $("links").innerHTML = Object.entries(d.links).map(([t, u]) => `<a href="${esc(u)}">${esc(t)}</a>`).join("");
+  $("groups").innerHTML = Object.entries(d.groups).map(([g, list]) => `<div class="card"><h2>${esc(g)}</h2>` + list.map((h) =>
+    `<div class="host ${h.state}"><span class="dot"></span><div style="min-width:0"><div class="name">${esc(h.name)}</div><div class="addr">${esc(h.host)}</div></div>${spark(h.history)}` +
+    `<div class="ms">${h.state === "down" ? "down" : h.ms == null ? "–" : h.ms.toFixed(1) + " ms"}${h.loss ? `<div class="addr">${h.loss}% lost</div>` : ""}</div></div>`).join("") + "</div>").join("");
+  $("backupcard").hidden = !d.backups.length;
+  $("backups").innerHTML = d.backups.map((b) => `<span><b>${esc(b.name)}</b> <span class="muted">${b.last ? dur(d.now - b.last) + " ago" : "never"}${b.error ? " · last run failed" : ""}</span></span>`).join("");
+}
+async function load() {
+  try { const r = await fetch("api/overview", { cache: "no-store" }); if (!r.ok) throw new Error("HTTP " + r.status); render(await r.json()); }
+  catch (e) { $("banner").className = "card banner critical"; $("title").textContent = "Can't reach the monitor"; $("sub").textContent = String(e.message || e); }
+}
+load(); setInterval(load, 10000);
+</script>
+</body>
+</html>

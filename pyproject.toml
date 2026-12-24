@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "home-noc"
+description = "Watch, map and back up a home network from one inventory file"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dynamic = ["version"]
+dependencies = []
+
+[project.scripts]
+noc = "homenoc.cli:main"
+noc-service = "homenoc.services.__main__:main"
+
+[tool.setuptools]
+packages = ["homenoc", "homenoc.demo", "homenoc.devices", "homenoc.lights", "homenoc.services"]
+
+[tool.setuptools.package-data]
+"*" = ["*.html", "*.toml"]
+
+[tool.setuptools.dynamic]
+version = { attr = "homenoc.__version__" }
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S602", "S605"]
+ignore = ["RUF001", "RUF002", "RUF003", "SIM105"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
